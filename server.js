@@ -69,11 +69,26 @@ app.get('/api/columns', async (req, res) => {
 
 app.post('/api/columns', async (req, res) => {
   try {
+    const oldCols = await Column.find({});
+    const newColsInput = req.body;
+
+    // Detect if any column keys have been updated (due to label renames)
+    // and migrate the existing data in DiamondEntry to the new keys!
+    for (const newCol of newColsInput) {
+      const oldCol = oldCols.find(c => c.id === newCol.id);
+      if (oldCol && oldCol.key !== newCol.key) {
+        await DiamondEntry.updateMany(
+          { [oldCol.key]: { $exists: true } },
+          { $rename: { [oldCol.key]: newCol.key } }
+        );
+      }
+    }
+
     // Overwrite the columns list with the new layout configuration
     await Column.deleteMany({});
     
     // Clean incoming columns from any _id or __v values to prevent MongoDB collision
-    const sanitizedCols = req.body.map(col => {
+    const sanitizedCols = newColsInput.map(col => {
       const { _id, __v, ...rest } = col;
       return rest;
     });
