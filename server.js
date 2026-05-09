@@ -71,7 +71,14 @@ app.post('/api/columns', async (req, res) => {
   try {
     // Overwrite the columns list with the new layout configuration
     await Column.deleteMany({});
-    const newCols = await Column.insertMany(req.body);
+    
+    // Clean incoming columns from any _id or __v values to prevent MongoDB collision
+    const sanitizedCols = req.body.map(col => {
+      const { _id, __v, ...rest } = col;
+      return rest;
+    });
+    
+    const newCols = await Column.insertMany(sanitizedCols);
     res.json(newCols);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -98,10 +105,34 @@ app.post('/api/entries', async (req, res) => {
   }
 });
 
+app.delete('/api/entries', async (req, res) => {
+  try {
+    let filter = {};
+    if (req.query.ledgerId) {
+      filter = { ledgerId: req.query.ledgerId };
+    } else if (req.query.companyTitle) {
+      filter = { companyTitle: req.query.companyTitle };
+    }
+    await DiamondEntry.deleteMany(filter);
+    res.json({ message: 'Entries deleted' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 app.delete('/api/entries/:id', async (req, res) => {
   try {
     await DiamondEntry.findByIdAndDelete(req.params.id);
     res.json({ message: 'Entry deleted' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.put('/api/entries/:id', async (req, res) => {
+  try {
+    const updatedEntry = await DiamondEntry.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    res.json(updatedEntry);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
